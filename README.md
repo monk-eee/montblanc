@@ -35,7 +35,7 @@ docker run --rm --read-only --cap-drop ALL \
   --tmpfs /var/etw:rw,mode=0777,size=4m \
   -e OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318 \
   -p 127.0.0.1:18080:18080 \
-  ghcr.io/monk-eee/montblanc:0.1.0
+  ghcr.io/monk-eee/montblanc:0.1.1
 ```
 
 In real use, share the `/var/run/mdsd` and `/var/etw` tmpfs volumes between Montblanc and your `.NET` service container, and point `OTEL_EXPORTER_OTLP_ENDPOINT` at your local OTLP collector (for example `http://lgtm:4318`).
@@ -103,7 +103,7 @@ A `.NET` service pack imports `montblanc`, wires its `mdsd` and `mdm` requiremen
 ```yaml
 requires: [azure-blob-table/v1, init-job/v1, unix-socket/v1, config-env/v1, contracts/v1]
 imports:
-  - {pack: montblanc, version: "0.1.0", as: geneva}
+  - {pack: montblanc, version: "0.1.1", as: geneva}
 wiring:
   - {consumer: my-api, requires: geneva-logs,    provider: geneva.geneva-bridge}
   - {consumer: my-api, requires: geneva-metrics, provider: geneva.geneva-bridge}
@@ -119,16 +119,16 @@ Tagged releases publish versioned artifacts (see [CHANGELOG.md](CHANGELOG.md) an
 
 | Channel | Artifact | Platforms & provenance |
 | --- | --- | --- |
-| **Production container (GHCR)** | [`ghcr.io/monk-eee/montblanc:0.1.0`](https://github.com/monk-eee/montblanc/pkgs/container/montblanc) | Multi-arch (`linux/amd64`, `linux/arm64`) non-root distroless (`~11 MB` uncompressed), BuildKit SBOM + signed provenance |
-| **Smokey runner (GHCR)** | [`ghcr.io/monk-eee/montblanc-smoke:0.1.0`](https://github.com/monk-eee/montblanc/pkgs/container/montblanc-smoke) | Multi-arch (`linux/amd64`, `linux/arm64`) Smokey `0.1.1` image bundling `/usr/local/bin/montblanc` |
-| **Static Linux archives** | [GitHub Releases (`v0.1.0`)](https://github.com/monk-eee/montblanc/releases/tag/v0.1.0) | Static GNU binaries (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`), `SHA256SUMS`, Cargo SPDX 2.3 SBOM |
+| **Production container (GHCR)** | [`ghcr.io/monk-eee/montblanc:0.1.1`](https://github.com/monk-eee/montblanc/pkgs/container/montblanc) | Multi-arch (`linux/amd64`, `linux/arm64`) non-root distroless (`~11 MB` uncompressed), BuildKit SBOM + signed provenance |
+| **Smokey runner (GHCR)** | [`ghcr.io/monk-eee/montblanc-smoke:0.1.1`](https://github.com/monk-eee/montblanc/pkgs/container/montblanc-smoke) | Multi-arch (`linux/amd64`, `linux/arm64`) Smokey `0.1.1` image bundling `/usr/local/bin/montblanc` |
+| **Static Linux archives** | [GitHub Releases (`v0.1.1`)](https://github.com/monk-eee/montblanc/releases/tag/v0.1.1) | Static GNU binaries (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`), `SHA256SUMS`, Cargo SPDX 2.3 SBOM |
 | **`cargo-binstall` (Linux)** | `cargo binstall --git https://github.com/monk-eee/montblanc montblanc` | Pulls the matching GitHub Release tarball without compiling from source |
 
 Verify provenance before trusting a downloaded image or binary:
 
 ```sh
-gh attestation verify oci://ghcr.io/monk-eee/montblanc:0.1.0 --repo monk-eee/montblanc
-gh attestation verify montblanc-0.1.0-x86_64-unknown-linux-gnu.tar.gz --repo monk-eee/montblanc
+gh attestation verify oci://ghcr.io/monk-eee/montblanc:0.1.1 --repo monk-eee/montblanc
+gh attestation verify montblanc-0.1.1-x86_64-unknown-linux-gnu.tar.gz --repo monk-eee/montblanc
 ```
 
 ---

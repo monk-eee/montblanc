@@ -143,7 +143,7 @@ Seismograph dependency; no private fork or unsafe workaround is included.
 
 ## FSTOP handoff: declarative source pack
 
-The [source pack](../fstop/pack.yaml) (`id: montblanc`, `version: "0.1.0"`)
+The [source pack](../fstop/pack.yaml) (`id: montblanc`, `version: "0.1.1"`)
 declares the reusable `geneva-bridge` container component, private Fluent/MDM
 `unix-socket` contracts (`geneva-mdsd-v1`, `geneva-mdm-v1`), an `http-cases/v1`
 readiness case set ([ready.yaml](../fstop/cases/ready.yaml)), and a `suite-job`

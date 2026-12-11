@@ -3,13 +3,27 @@
 User-facing highlights and upgrade notes for Montblanc.
 Releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-[Unreleased]: https://github.com/monk-eee/montblanc/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/monk-eee/montblanc/compare/v0.1.1...HEAD
+[v0.1.1]: https://github.com/monk-eee/montblanc/releases/tag/v0.1.1
 [v0.1.0]: https://github.com/monk-eee/montblanc/releases/tag/v0.1.0
 
 ## [Unreleased]
 
 <!-- Before tagging, create ## [vX.Y.Z] with 3-5 plain-language lines covering
 what's new, what's fixed, and upgrade notes. Keep this Unreleased template. -->
+
+## [v0.1.1]
+
+What's new: `montblanc healthcheck` now verifies on Linux that both `GENEVA_FLUENT_SOCKET` and `GENEVA_MDM_SOCKET` are actively listening stream sockets in `/proc/net/unix` in addition to checking `GET /readyz`, keeping the production container strictly distroless (no `/bin/sh`, no `curl`, ~11 MB uncompressed).
+FSTOP onboarding: The declarative source pack in `fstop/pack.yaml` now uses `id: montblanc` with an `http-cases/v1` readiness case set (`fstop/cases/ready.yaml`) and passes `fstop pack check fstop --json` with zero warnings against FSTOP's `unix-socket/v1` capability.
+Docs & governance: Rewrote `README.md` with clear quickstart, `/stats` troubleshooting, FSTOP wiring, and wire-fidelity guidance, and added `CONTRIBUTING.md` and `SECURITY.md`.
+Upgrade notes: Drop-in upgrade from `v0.1.0`; no environment variable or wire protocol changes.
+
+### Details
+
+- Added portable `/proc/net/unix` listener parsing (`probe::proc_net_unix_has_listener`) supporting `/var/run` and `/run` aliasing, rejecting non-listening connected sockets (`St=03`), datagram sockets (`Type=0002`), and stale/missing socket files.
+- Added built-binary Linux integration tests verifying `montblanc healthcheck` passes for live bound sockets and fails closed for stale unbound or missing sockets even while `/readyz` returns `200`.
+- Aligned `fstop/` (`id: montblanc`, `http-cases/v1`, `cases/ready.yaml`, scenario-free Smokey `quick-probe` discovery) and `smokey/suite.yaml` tags (`quick-probe` for HTTP checks, `wire` for local UDS round-trip probe).
 
 ## [v0.1.0]
 

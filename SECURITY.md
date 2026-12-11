@@ -17,8 +17,8 @@ Even in local use, untrusted or malformed frames can arrive over the sockets, so
 Every tagged release publishes `SHA256SUMS`, a Cargo SPDX 2.3 SBOM (`montblanc-<version>-cargo.spdx.json`), and signed GitHub build provenance attestations for both the static Linux archives and the multi-arch GHCR images:
 
 ```sh
-gh attestation verify oci://ghcr.io/monk-eee/montblanc:0.1.0 --repo monk-eee/montblanc
-gh attestation verify montblanc-0.1.0-x86_64-unknown-linux-gnu.tar.gz --repo monk-eee/montblanc
+gh attestation verify oci://ghcr.io/monk-eee/montblanc:0.1.1 --repo monk-eee/montblanc
+gh attestation verify montblanc-0.1.1-x86_64-unknown-linux-gnu.tar.gz --repo monk-eee/montblanc
 ```
 
 GitHub build attestations prove the artifact was built from this repository's release workflow; they are not OS code signatures.

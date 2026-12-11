@@ -71,7 +71,9 @@ class ReleaseToolingTests(unittest.TestCase):
         version = release.release_version(ROOT / "Cargo.toml")
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         extracted = release_notes.notes(changelog, f"v{version}")
-        self.assertIn("OpenTelemetry.Exporter.Geneva", extracted)
+        self.assertTrue(extracted.strip())
+        self.assertNotIn("## [Unreleased]", extracted)
+        self.assertIn("OpenTelemetry.Exporter.Geneva", release_notes.notes(changelog, "v0.1.0"))
         with self.assertRaises(ValueError):
             release_notes.notes(changelog, "v99.0.0", preview=False)
         preview = release_notes.notes(changelog, "v99.0.0", preview=True)
