@@ -6,6 +6,25 @@ rust-version = "1.100"
 description = "Local Geneva-to-OTLP telemetry bridge"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/monk-eee/montblanc"
+readme = "README.md"
+keywords = ["opentelemetry", "otlp", "geneva", "telemetry", "bridge"]
+categories = ["development-tools::testing", "command-line-utilities"]
+exclude = [
+    ".*",
+    "/assets/",
+    "/docs/",
+    "/fstop/",
+    "/packaging/",
+    "/smokey/",
+    "/tests/",
+    "/Dockerfile",
+    "/AGENTS.md",
+]
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ version }-{ target }.tar.gz"
+bin-dir = "{ bin }"
+pkg-fmt = "tgz"
 
 [features]
 dotnet-tests = []

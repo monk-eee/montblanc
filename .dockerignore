@@ -1,6 +1,9 @@
 .git
 target
+dist
 docs
 tests
 fstop
 smokey
+packaging
+assets

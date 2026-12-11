@@ -1,0 +1,241 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      image: ${{ steps.release.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: release
+        shell: bash
+        run: |
+          tag=()
+          notes=(--preview)
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
+            tag=(--tag "$GITHUB_REF_NAME")
+            notes=()
+          fi
+          version=$(python3 packaging/release.py version "${tag[@]}")
+          image=$(python3 packaging/release.py ghcr-image --repository "$GITHUB_REPOSITORY")
+          python3 packaging/release_notes.py --version "v$version" --output release-notes.md "${notes[@]}"
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
+          printf 'version=%s\nimage=%s\n' "$version" "$image" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+
+  verify:
+    needs: metadata
+    uses: ./.github/workflows/rust.yml
+
+  archives:
+    needs: [metadata, verify]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux/amd64
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            platform: linux/arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
+      RELEASE_TARGET: ${{ matrix.target }}
+      RELEASE_BINARY: release-bin/montblanc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build static Linux release binary
+        run: docker build --platform ${{ matrix.platform }} --target linux-binary --output type=local,dest=release-bin .
+      - name: Verify static binary across minimal containers
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$("./$RELEASE_BINARY" --version)" = "montblanc $RELEASE_VERSION"
+          for base in \
+            gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 \
+            debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e; do
+            out="$(docker run --rm --network none \
+              --mount "type=bind,source=$PWD/$RELEASE_BINARY,target=/montblanc,readonly" \
+              --entrypoint /montblanc "$base" --version)"
+            test "$out" = "montblanc $RELEASE_VERSION"
+          done
+      - name: Package native archive with license texts
+        run: python3 packaging/release.py archive --version "$RELEASE_VERSION" --target "$RELEASE_TARGET" --binary "$RELEASE_BINARY" --dist dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  bundle:
+    needs: [metadata, archives]
+    runs-on: ubuntu-24.04
+    env:
+      SBOM: dist/montblanc-${{ needs.metadata.outputs.version }}-cargo.spdx.json
+      VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: native-*
+          path: dist
+          merge-multiple: true
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        with:
+          file: Cargo.lock
+          format: spdx-json
+          output-file: ${{ env.SBOM }}
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Verify SPDX SBOM and checksum all release artifacts
+        run: |
+          set -euo pipefail
+          jq -e '.spdxVersion == "SPDX-2.3"' "$SBOM"
+          python3 packaging/release.py checksums --dist dist
+          test "$(wc -l < dist/SHA256SUMS)" -eq 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ github.event_name == 'workflow_dispatch' && 'release-preview' || 'release-bundle' }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    needs: [metadata, bundle]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ${{ needs.metadata.outputs.image }}
+      SMOKE_IMAGE: ${{ needs.metadata.outputs.image }}-smoke
+      VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-bundle
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release-notes
+          path: notes
+      - working-directory: dist
+        run: sha256sum --check SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: dist/*
+          create-storage-record: false
+      - name: Stage verified Linux release binaries for multi-arch OCI images
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pair in amd64:x86_64 arm64:aarch64; do
+            dest="prebuilt/linux/${pair%:*}"
+            mkdir -p "$dest"
+            tar -xzf "dist/montblanc-${VERSION}-${pair#*:}-unknown-linux-gnu.tar.gz" -C "$dest" montblanc
+          done
+          mkdir -p prebuilt/dirs/mdsd prebuilt/dirs/etw
+          chmod 0777 prebuilt/dirs/mdsd prebuilt/dirs/etw
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: runtime-image
+        name: Publish multi-arch production image to GHCR
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          target: prebuilt
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.licenses=MIT OR Apache-2.0
+          annotations: |
+            index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            index:org.opencontainers.image.revision=${{ github.sha }}
+            index:org.opencontainers.image.version=${{ env.VERSION }}
+            index:org.opencontainers.image.licenses=MIT OR Apache-2.0
+          sbom: true
+          provenance: mode=max
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.runtime-image.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - id: smoke-image
+        name: Publish multi-arch startup smoke runner to GHCR
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          target: smokey-runner-prebuilt
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.SMOKE_IMAGE }}:${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.licenses=MIT OR Apache-2.0
+          annotations: |
+            index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            index:org.opencontainers.image.revision=${{ github.sha }}
+            index:org.opencontainers.image.version=${{ env.VERSION }}
+            index:org.opencontainers.image.licenses=MIT OR Apache-2.0
+          sbom: true
+          provenance: mode=max
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ${{ env.SMOKE_IMAGE }}
+          subject-digest: ${{ steps.smoke-image.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Publish GitHub Release with archives, checksums, and SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Montblanc $VERSION" --notes-file notes/release-notes.md --generate-notes \
+            "${flags[@]}" dist/*

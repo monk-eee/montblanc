@@ -4,6 +4,12 @@
 
 # Montblanc
 
+[![CI](https://github.com/monk-eee/montblanc/actions/workflows/rust.yml/badge.svg?branch=main&event=push)](https://github.com/monk-eee/montblanc/actions/workflows/rust.yml)
+[![Release](https://github.com/monk-eee/montblanc/actions/workflows/release.yml/badge.svg?event=push)](https://github.com/monk-eee/montblanc/actions/workflows/release.yml)
+[![Release version](https://img.shields.io/github/v/release/monk-eee/montblanc?label=release)](https://github.com/monk-eee/montblanc/releases)
+[![GHCR](https://img.shields.io/badge/ghcr.io-monk--eee%2Fmontblanc-blue?logo=docker&logoColor=white)](https://github.com/monk-eee/montblanc/pkgs/container/montblanc)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](LICENSE-MIT)
+
 **The local bridge from Geneva to your telemetry stack.**
 
 Montblanc receives the Unix-socket output of
@@ -86,17 +92,39 @@ running binary and capture its actual OTLP requests. Production compatibility
 is tested with the pinned .NET Geneva exporter **1.21.0**, not inferred from
 a healthy port. See the [integration commands](docs/implementation.md#validation).
 
+## Packages & Install
+
+Versioned packages are published from tagged releases (see [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://github.com/monk-eee/montblanc/releases)). No `latest` container tag is published; pin a version tag.
+
+| Channel | Artifact | Platforms & verification |
+| --- | --- | --- |
+| **Container image (GHCR)** | [`ghcr.io/monk-eee/montblanc:0.1.0`](https://github.com/monk-eee/montblanc/pkgs/container/montblanc) | Multi-arch (`linux/amd64`, `linux/arm64`) non-root distroless image (`< 25 MB` uncompressed) with BuildKit SBOM and signed GitHub build provenance |
+| **Startup smoke runner (GHCR)** | [`ghcr.io/monk-eee/montblanc-smoke:0.1.0`](https://github.com/monk-eee/montblanc/pkgs/container/montblanc-smoke) | Multi-arch (`linux/amd64`, `linux/arm64`) Smokey runner bundling `/usr/local/bin/montblanc` for FSTOP startup probes |
+| **Static Linux binaries** | [GitHub Releases (`v0.1.0`)](https://github.com/monk-eee/montblanc/releases/tag/v0.1.0) | Static GNU Linux binaries (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`), `SHA256SUMS`, Cargo SPDX 2.3 SBOM (`montblanc-0.1.0-cargo.spdx.json`), and signed provenance |
+| **`cargo-binstall` (Linux)** | `cargo binstall --git https://github.com/monk-eee/montblanc montblanc` | Installs the matching Linux GitHub Release archive via `[package.metadata.binstall]` in [Cargo.toml](Cargo.toml) |
+
+### Verify a published package
+
+```sh
+# Verify the multi-arch GHCR container image provenance
+gh attestation verify oci://ghcr.io/monk-eee/montblanc:0.1.0 --repo monk-eee/montblanc
+
+# Verify a downloaded static Linux archive
+gh attestation verify montblanc-0.1.0-x86_64-unknown-linux-gnu.tar.gz --repo monk-eee/montblanc
+```
+
 ## Container
 
 ```sh
-docker build --target runtime -t montblanc:local .
 docker run --rm --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true \
   --tmpfs /var/run/mdsd:rw,mode=0777,size=4m \
   --tmpfs /var/etw:rw,mode=0777,size=4m \
-  montblanc:local
+  -p 127.0.0.1:18080:18080 \
+  ghcr.io/monk-eee/montblanc:0.1.0
 ```
 
+Or build from source with `docker build --target runtime -t montblanc:local .`.
 This standalone command checks startup only. Service containers need shared
 socket-directory volumes and a reachable OTLP collector for telemetry delivery.
 The [FSTOP handoff](docs/implementation.md#fstop-handoff-source-only-not-staged)
