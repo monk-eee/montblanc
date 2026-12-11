@@ -52,8 +52,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(docker image inspect montblanc:ci --format '{{.Size}}')" -lt 25000000
-          test "$(docker image inspect montblanc:ci --format '{{.Config.User}}')" = "65532:65532"
+          size="$(docker history --no-trunc --human=false --format '{{.Size}}' montblanc:ci | awk '{sum += $1} END {printf "%.0f\n", sum}')"
+          user="$(docker image inspect montblanc:ci --format '{{.Config.User}}')"
+          printf 'Image bytes: %s; user: %s\n' "$size" "$user"
+          test "$size" -lt 25000000
+          test "$user" = "65532:65532"
       - name: Check hardened container startup (not a telemetry-delivery claim)
         shell: bash
         run: |

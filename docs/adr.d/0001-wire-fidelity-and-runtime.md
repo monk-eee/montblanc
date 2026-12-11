@@ -45,6 +45,12 @@ the exporter discarded. Changing to an OTLP SDK path would violate the goal.
 
 ## Failure and resource policy
 
+Use the pinned non-root Debian 13 distroless static image. Azure Linux's
+distroless base exceeded the 25 MB uncompressed image budget even though a
+containerd-backed Docker Desktop reported a smaller compressed size.
+Sum exact uncompressed layer-history bytes in CI rather than weakening the
+budget or depending on image-store-specific size semantics.
+
 Malformed input is rejected with counters and a diagnostic. Soft Geneva limits
 warn in permissive mode and reject in strict mode; hard safety limits always
 reject. Socket startup removes only stale socket nodes, never ordinary files

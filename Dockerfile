@@ -13,7 +13,7 @@ FROM ghcr.io/monk-eee/smokey:0.1.1@sha256:b1c2d5fdb7870f8ea9a268b1c1cbd499b944be
 COPY --from=build /out/montblanc /usr/local/bin/montblanc
 ENV PATH="/usr/local/bin:/usr/bin:/bin"
 
-FROM mcr.microsoft.com/azurelinux/distroless/base:3.0@sha256:84b96d08965f8a5ecd638076e9dc2e3e11ba306b980a6ab8882dd8110b08170a AS runtime
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS runtime
 COPY --from=build /out/montblanc /montblanc
 COPY --from=build --chown=65532:65532 /out/mdsd /var/run/mdsd
 COPY --from=build --chown=65532:65532 /out/etw /var/etw

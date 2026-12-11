@@ -129,11 +129,16 @@ checks its `<25 MB` uncompressed size and non-root identity, and tests startup
 with a read-only root filesystem, dropped capabilities, no new privileges and
 writable socket tmpfs mounts. A healthy container alone is not telemetry
 delivery evidence.
-The local pinned production-image build passed: 16,772,578 uncompressed bytes,
-UID/GID `65532:65532`, and successful readiness with those hardening settings.
+The pinned production image measures 11,034,624 uncompressed bytes, runs as
+UID/GID `65532:65532`, and passed readiness with those hardening settings.
+The size gate sums exact, non-human-readable `docker history` layer sizes:
+Docker Desktop's containerd image store can report compressed bytes through
+`docker image inspect .Size`. That misleading measurement initially hid a
+44,191,744-byte Azure Linux image, which was rejected rather than increasing
+the budget.
 
-The container uses a pinned Azure Linux distroless base and a statically linked
-GNU binary. Musl is not currently supported by the shared runtime's
+The container uses a pinned Debian 13 distroless static base and a statically
+linked GNU binary. Musl is not currently supported by the shared runtime's
 Seismograph dependency; no private fork or unsafe workaround is included.
 
 ## FSTOP handoff: source only, not staged
