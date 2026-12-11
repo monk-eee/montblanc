@@ -8,7 +8,6 @@ pub mod queue;
 pub mod stats;
 
 pub mod export;
-#[cfg(unix)]
 pub mod probe;
 #[cfg(unix)]
 pub mod server;

@@ -1,8 +1,8 @@
 apiVersion: fstop.dev/v1
 kind: Pack
-id: geneva-bridge
+id: montblanc
 version: "0.1.0"
-requires: [contracts/v1, unix-socket/v1, suite-job/v1]
+requires: [contracts/v1, http-cases/v1, unix-socket/v1, suite-job/v1]
 artifactLock: artifacts.lock.yaml
 components:
   - components/geneva-bridge.yaml
@@ -10,12 +10,8 @@ components:
 contracts:
   - contracts/geneva-mdsd-v1.yaml
   - contracts/geneva-mdm-v1.yaml
-scenarios:
-  - scenarios/startup.yaml
-wiring:
-  - {consumer: startup-smoke, requires: admin, provider: geneva-bridge}
-  - {consumer: startup-smoke, requires: mdsd, provider: geneva-bridge}
-  - {consumer: startup-smoke, requires: mdm, provider: geneva-bridge}
+caseSets:
+  - cases/ready.yaml
 smokey:
   suite: ../smokey/suite.yaml
   profile: local

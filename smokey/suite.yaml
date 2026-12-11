@@ -44,7 +44,7 @@ scenarios:
         - $.decode_errors
         - $.dropped_frames
   - id: geneva-wire-roundtrip
-    tags: [smoke, quick-probe]
+    tags: [smoke, wire]
     exec:
       command: "{{ vars.montblanc }}"
       args: [probe, "{{ endpoints.bridge }}"]

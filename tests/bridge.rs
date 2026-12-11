@@ -471,6 +471,47 @@ fn startup_probe_cli_requires_both_wire_protocols_and_actual_export() {
 }
 
 #[test]
+fn healthcheck_requires_bound_proc_net_unix_sockets_and_readyz() {
+    let collector = Collector::new(CollectorMode::Ok);
+    let bridge = Bridge::start(&collector);
+    let ok = Bridge::command(bridge.directory.path())
+        .env("GENEVA_ADMIN_ADDR", bridge.address.to_string())
+        .arg("healthcheck")
+        .output()
+        .unwrap();
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+
+    // A stale unbound Unix socket on disk must fail healthcheck even while /readyz returns 200.
+    let stale_dir = tempfile::tempdir().unwrap();
+    let stale_socket = stale_dir.path().join("stale.sock");
+    drop(std::os::unix::net::UnixListener::bind(&stale_socket).unwrap());
+    let stale = Bridge::command(bridge.directory.path())
+        .env("GENEVA_ADMIN_ADDR", bridge.address.to_string())
+        .env("GENEVA_MDM_SOCKET", &stale_socket)
+        .arg("healthcheck")
+        .output()
+        .unwrap();
+    assert!(!stale.status.success());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("/proc/net/unix"));
+
+    // A missing socket path must also fail healthcheck even while /readyz returns 200.
+    let missing = Bridge::command(bridge.directory.path())
+        .env("GENEVA_ADMIN_ADDR", bridge.address.to_string())
+        .env(
+            "GENEVA_FLUENT_SOCKET",
+            stale_dir.path().join("missing.sock"),
+        )
+        .arg("healthcheck")
+        .output()
+        .unwrap();
+    assert!(!missing.status.success());
+}
+
+#[test]
 fn stale_socket_is_recovered_but_active_socket_and_regular_files_are_preserved() {
     let collector = Collector::new(CollectorMode::Ok);
     let directory = tempfile::tempdir().unwrap();

@@ -384,3 +384,36 @@ fn endpoint_and_boolean_configuration_rejects_secrets_and_ambiguity() {
     assert_eq!(config.endpoint, "http://localhost:4318/base");
     assert!(!config.strict);
 }
+
+#[test]
+fn proc_net_unix_listener_check_requires_listening_stream_matching_path() {
+    use montblanc::probe::proc_net_unix_has_listener;
+    let table = "\
+Num       RefCount Protocol Flags    Type St Inode Path
+0000000000000001: 00000002 00000000 00010000 0001 01 12345 /var/run/mdsd/default_fluent.socket
+0000000000000002: 00000003 00000000 00000000 0001 03 67890 /var/etw/connected.socket
+0000000000000003: 00000002 00000000 00010000 0002 01 55555 /var/etw/dgram.socket
+0000000000000004: 00000002 00000000 00010000 0001 01 99999 /var/etw/mdm_ifx.socket
+";
+    assert!(proc_net_unix_has_listener(
+        table,
+        "/var/run/mdsd/default_fluent.socket"
+    ));
+    assert!(proc_net_unix_has_listener(
+        table,
+        "/run/mdsd/default_fluent.socket"
+    ));
+    assert!(proc_net_unix_has_listener(table, "/var/etw/mdm_ifx.socket"));
+    // Connected client socket (not listening) must not pass.
+    assert!(!proc_net_unix_has_listener(
+        table,
+        "/var/etw/connected.socket"
+    ));
+    // Datagram socket (type 0002) must not pass.
+    assert!(!proc_net_unix_has_listener(table, "/var/etw/dgram.socket"));
+    // Missing or stale socket must not pass.
+    assert!(!proc_net_unix_has_listener(
+        table,
+        "/var/run/mdsd/missing.socket"
+    ));
+}

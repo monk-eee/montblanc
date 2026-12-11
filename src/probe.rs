@@ -1,9 +1,91 @@
-use crate::{config::Config, export, stats::Snapshot};
-use anyhow::{Context, ensure};
-use rmpv::Value;
-use std::time::{Duration, SystemTime};
-use tokio::{io::AsyncWriteExt, net::UnixStream};
+use crate::{config::Config, export};
+use anyhow::ensure;
+#[cfg(unix)]
+use {
+    crate::stats::Snapshot,
+    anyhow::Context,
+    rmpv::Value,
+    std::time::{Duration, SystemTime},
+    tokio::{io::AsyncWriteExt, net::UnixStream},
+};
 
+pub async fn healthcheck(config: &Config) -> anyhow::Result<()> {
+    #[cfg(unix)]
+    verify_bound_sockets(config)?;
+    let response = export::client()?
+        .get(format!("{}/readyz", config.admin_endpoint()))
+        .send()
+        .await?;
+    ensure!(response.status() == 200, "bridge is not ready");
+    let body = export::bounded_body(response, 5).await?;
+    ensure!(body == b"ready", "unexpected readiness response");
+    Ok(())
+}
+
+#[cfg(unix)]
+fn verify_bound_sockets(config: &Config) -> anyhow::Result<()> {
+    use std::os::unix::fs::FileTypeExt;
+    #[cfg(target_os = "linux")]
+    let table = {
+        use std::io::Read;
+        let file = std::fs::File::open("/proc/net/unix").context("open /proc/net/unix")?;
+        let mut content = String::new();
+        file.take(4 * 1024 * 1024)
+            .read_to_string(&mut content)
+            .context("read /proc/net/unix")?;
+        content
+    };
+    for path in [&config.fluent_socket, &config.mdm_socket] {
+        let metadata = std::fs::symlink_metadata(path)
+            .with_context(|| format!("inspect socket {}", path.display()))?;
+        ensure!(
+            metadata.file_type().is_socket(),
+            "path is not a Unix socket: {}",
+            path.display()
+        );
+        #[cfg(target_os = "linux")]
+        {
+            let expected = path.to_str().context("socket path must be valid UTF-8")?;
+            ensure!(
+                proc_net_unix_has_listener(&table, expected),
+                "socket is not bound and listening in /proc/net/unix: {}",
+                path.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+pub fn proc_net_unix_has_listener(table: &str, path: &str) -> bool {
+    let expected = normalize_var_run(path);
+    table.lines().skip(1).any(|line| {
+        let Some((flags, kind, state, addr)) = split_proc_unix_line(line) else {
+            return false;
+        };
+        let listening = u32::from_str_radix(flags, 16).is_ok_and(|value| value & 0x0001_0000 != 0);
+        listening && kind == "0001" && state == "01" && normalize_var_run(addr) == expected
+    })
+}
+
+fn split_proc_unix_line(line: &str) -> Option<(&str, &str, &str, &str)> {
+    let mut rest = line.trim_end_matches(['\r', '\n']);
+    let mut cols = [""; 7];
+    for col in &mut cols {
+        rest = rest.trim_start();
+        let end = rest.find(char::is_whitespace)?;
+        *col = &rest[..end];
+        rest = &rest[end..];
+    }
+    let addr = rest.trim_start();
+    (!addr.is_empty()).then_some((cols[3], cols[4], cols[5], addr))
+}
+
+fn normalize_var_run(path: &str) -> &str {
+    path.strip_prefix("/var/run/")
+        .map_or(path, |_| &path["/var".len()..])
+}
+
+#[cfg(unix)]
 pub async fn run(config: &Config, admin: &str) -> anyhow::Result<()> {
     let url = reqwest::Url::parse(admin)?;
     ensure!(
@@ -82,6 +164,7 @@ pub async fn run(config: &Config, admin: &str) -> anyhow::Result<()> {
     }
 }
 
+#[cfg(unix)]
 async fn stats(client: &reqwest::Client, endpoint: &str) -> anyhow::Result<Snapshot> {
     let response = client
         .get(format!("{}/stats", endpoint.trim_end_matches('/')))

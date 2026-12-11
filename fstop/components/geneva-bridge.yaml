@@ -5,7 +5,7 @@ description: Translate unchanged Geneva exporter Unix-socket traffic into OTLP.
 runtime:
   adapter: container
   artifact: geneva-bridge-image
-  readiness: {output: admin, body: ready}
+  readiness: {output: admin, caseSet: ready, case: ready}
 publicOutputs: [admin]
 provides:
   admin: {contract: http-ready-v1, port: 18080, path: /readyz}

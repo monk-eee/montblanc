@@ -141,28 +141,24 @@ The container uses a pinned Debian 13 distroless static base and a statically
 linked GNU binary. Musl is not currently supported by the shared runtime's
 Seismograph dependency; no private fork or unsafe workaround is included.
 
-## FSTOP handoff: source only, not staged
+## FSTOP handoff: declarative source pack
 
-The [source pack](../fstop/pack.yaml) declares the reusable `geneva-bridge`
-component, private Fluent/MDM contracts and a startup smoke runner. The
-[Smokey suite](../smokey/suite.yaml) contains readiness, statistics and actual
-synthetic wire/export checks, selected with `quick-probe`.
-Its `local` profile is for a runner inside the prepared environment;
-its `fstop` profile supplies the host-side lifecycle/discovery hook.
+The [source pack](../fstop/pack.yaml) (`id: montblanc`, `version: "0.1.0"`)
+declares the reusable `geneva-bridge` container component, private Fluent/MDM
+`unix-socket` contracts (`geneva-mdsd-v1`, `geneva-mdm-v1`), an `http-cases/v1`
+readiness case set ([ready.yaml](../fstop/cases/ready.yaml)), and a `suite-job`
+startup smoke runner. The [Smokey suite](../smokey/suite.yaml) supplies
+`bridge-ready` and `bridge-statistics` under `quick-probe` for the container
+runner, plus `geneva-wire-roundtrip` under `wire` for local Unix-socket checks.
 
-These are drafts pending companion FSTOP support:
+`montblanc healthcheck` verifies both `GENEVA_FLUENT_SOCKET` and
+`GENEVA_MDM_SOCKET` are actively listening stream sockets in `/proc/net/unix`
+in addition to `GET /readyz` returning `ready`. This keeps the production image
+strictly distroless (no `/bin/sh` or `curl`).
 
-1. Implement generic `unix-socket/v1`: safe normalized socket paths, private
-   socket outputs, project-scoped tmpfs-backed volumes, directory sharing,
-   optional consumer mount paths, health ordering and input environment values.
-2. Implement bounded, non-secret `configEnv` for services whose existing
-   runtime toggles enable Geneva metrics.
-3. Build and publish the bridge and smoke-runner image targets, then stage
-   `artifacts.lock.yaml` from their real immutable digests.
-4. Wire the actual project OTLP relay and validate its routing/resource stamps.
-   The source startup scenario does not establish FSTOP-to-hub delivery.
-5. Validate the staged pack and run the native scenario, retaining its receipt
-   and Smokey proof. No such receipt is claimed here.
+The source pack passes `fstop pack check fstop --json` offline with zero
+warnings (no hand-maintained `artifacts.lock.yaml` is committed; `fstop pack
+stage` generates the lock from immutable GHCR image digests).
 
 No sibling FSTOP or service repositories have been changed. No fabricated
 artifact lock or invented capability approval is included.

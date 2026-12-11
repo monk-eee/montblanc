@@ -30,14 +30,7 @@ fn main() -> anyhow::Result<()> {
             anyhow::bail!("the startup probe requires Unix sockets");
         }
         if healthcheck {
-            let response = montblanc::export::client()?
-                .get(format!("{}/readyz", config.admin_endpoint()))
-                .send()
-                .await?;
-            anyhow::ensure!(response.status() == 200, "bridge is not ready");
-            let body = montblanc::export::bounded_body(response, 5).await?;
-            anyhow::ensure!(body == b"ready", "unexpected readiness response");
-            return Ok(());
+            return montblanc::probe::healthcheck(&config).await;
         }
         #[cfg(unix)]
         return montblanc::server::run(config).await;

@@ -7,5 +7,3 @@ runtime:
   artifact: geneva-smoke-image
 requires:
   admin: {contract: http-ready-v1}
-  mdsd: {contract: geneva-mdsd-v1}
-  mdm: {contract: geneva-mdm-v1}
