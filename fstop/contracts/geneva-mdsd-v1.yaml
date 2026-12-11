@@ -1,0 +1,5 @@
+apiVersion: fstop.dev/v1
+kind: Contract
+id: geneva-mdsd-v1
+version: "1.0.0"
+protocol: unix-socket

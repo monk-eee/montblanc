@@ -1,0 +1,93 @@
+name: Rust and Geneva compatibility
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  rust:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo test --locked
+
+  geneva:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish the real Linux Geneva exporter probe
+        run: dotnet publish tests/dotnet/GenevaProbe.csproj --runtime linux-x64 --self-contained true --configuration Release --output target/dotnet-probe -p:RestoreLockedMode=true
+      - name: Assert real Geneva output at the OTLP collector
+        env:
+          MONTBLANC_DOTNET_PROBE: ${{ github.workspace }}/target/dotnet-probe/GenevaProbe
+        run: cargo test --locked --features dotnet-tests --test bridge -- --test-threads=1
+
+  packaging:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - name: Static release footprint and Unix round trips
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo test --locked --release --target x86_64-unknown-linux-gnu --test bridge -- --test-threads=1 --nocapture
+      - name: Build minimal production image
+        run: docker build --target runtime --tag montblanc:ci .
+      - name: Build and verify startup smoke runner
+        run: |
+          docker build --target smokey-runner --tag montblanc-smoke:ci .
+          docker run --rm montblanc-smoke:ci --version
+          docker run --rm --entrypoint /usr/local/bin/montblanc montblanc-smoke:ci --version
+      - name: Enforce image budget and non-root identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(docker image inspect montblanc:ci --format '{{.Size}}')" -lt 25000000
+          test "$(docker image inspect montblanc:ci --format '{{.Config.User}}')" = "65532:65532"
+      - name: Check hardened container startup (not a telemetry-delivery claim)
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker rm --force montblanc-ci >/dev/null' EXIT
+          docker run --detach --name montblanc-ci --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true --network none \
+            --tmpfs /var/run/mdsd:rw,mode=0777,size=4m \
+            --tmpfs /var/etw:rw,mode=0777,size=4m montblanc:ci
+          for attempt in $(seq 1 30); do
+            if docker exec montblanc-ci /montblanc healthcheck; then exit 0; fi
+            sleep 1
+          done
+          docker logs montblanc-ci
+          exit 1
+
+  smokey:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install checksum-verified Smokey validator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/smokey"
+          gh release download v0.1.1 --repo monk-eee/smokey \
+            --pattern smokey-0.1.1-x86_64-unknown-linux-gnu.tar.gz \
+            --pattern SHA256SUMS --dir "$RUNNER_TEMP/smokey"
+          cd "$RUNNER_TEMP/smokey"
+          grep 'smokey-0.1.1-x86_64-unknown-linux-gnu.tar.gz$' SHA256SUMS | sha256sum --check
+          tar -xzf smokey-0.1.1-x86_64-unknown-linux-gnu.tar.gz
+          echo "$RUNNER_TEMP/smokey" >> "$GITHUB_PATH"
+      - run: smokey check smokey/suite.yaml
+      - run: smokey lint smokey/suite.yaml --deny-warnings
+      - run: smokey list --suite smokey/suite.yaml --profile fstop --json

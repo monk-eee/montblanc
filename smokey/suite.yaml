@@ -1,0 +1,57 @@
+apiVersion: smokey.dev/v1
+kind: Suite
+name: montblanc
+description: Readiness, diagnostics and synthetic Geneva-to-OTLP startup smoke.
+defaults:
+  timeout_ms: 10000
+  vars:
+    montblanc: montblanc
+profiles:
+  local:
+    run_setup: false
+    endpoints: {bridge: "http://127.0.0.1:18080"}
+  fstop:
+    run_setup: false
+    lifecycle:
+      command: fstop
+      up: [dev, --up-only, --pack, ./fstop, --json]
+      discover: [env, resources, "{project}", --json]
+      down: [down, --pack, ./fstop]
+      endpoints: {bridge: geneva-bridge}
+      teardown: true
+      clean: false
+scenarios:
+  - id: bridge-ready
+    tags: [smoke, quick-probe]
+    http: {endpoint: bridge, path: /readyz}
+    expect:
+      status: 200
+      content_type: text/plain
+      body_matches: "^ready$"
+      max_latency_ms: 2000
+  - id: bridge-statistics
+    tags: [smoke, quick-probe]
+    http: {endpoint: bridge, path: /stats}
+    expect:
+      status: 200
+      content_type: application/json
+      max_latency_ms: 2000
+      json_paths_present:
+        - $.logs_received
+        - $.traces_received
+        - $.metrics_received
+        - $.otlp_exported
+        - $.decode_errors
+        - $.dropped_frames
+  - id: geneva-wire-roundtrip
+    tags: [smoke, quick-probe]
+    exec:
+      command: "{{ vars.montblanc }}"
+      args: [probe, "{{ endpoints.bridge }}"]
+    expect:
+      exit_code: 0
+      max_latency_ms: 10000
+      json_equals:
+        $.fluent: accepted
+        $.mdm: accepted
+        $.otlp: exported

@@ -1,0 +1,43 @@
+[package]
+name = "montblanc"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Local Geneva-to-OTLP telemetry bridge"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/monk-eee/montblanc"
+
+[features]
+dotnet-tests = []
+
+[dependencies]
+anyhow = "1"
+azuniverse-runtime = "=0.2.1"
+axum = "0.8"
+flate2 = "1"
+opentelemetry-proto = { version = "0.31", default-features = false, features = ["gen-tonic-messages", "logs", "metrics", "trace"] }
+parking_lot = "0.12"
+prost = "0.14"
+reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+rmpv = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+time = { version = "0.3", features = ["parsing"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "signal", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

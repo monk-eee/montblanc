@@ -1,0 +1,13 @@
+apiVersion: fstop.dev/v1
+kind: Component
+id: geneva-bridge
+description: Translate unchanged Geneva exporter Unix-socket traffic into OTLP.
+runtime:
+  adapter: container
+  artifact: geneva-bridge-image
+  readiness: {output: admin, body: ready}
+publicOutputs: [admin]
+provides:
+  admin: {contract: http-ready-v1, port: 18080, path: /readyz}
+  mdsd: {contract: geneva-mdsd-v1, socket: /var/run/mdsd/default_fluent.socket}
+  mdm: {contract: geneva-mdm-v1, socket: /var/etw/mdm_ifx.socket}
