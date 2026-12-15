@@ -253,6 +253,40 @@ fn mdm_histogram_preserves_encoded_distribution_and_rejects_bad_counts() {
     assert_eq!(point.sum, Some(17.0));
     assert_eq!(point.bucket_counts, [2, 1, 0]);
     assert_eq!(point.explicit_bounds, [5.0, 10.0]);
+    // Unsorted and duplicate u64 bounds (for example sub-second float durations truncated to 0)
+    // are merged and sorted into strictly increasing OTLP explicit bounds.
+    let mut dup_buckets = 3_u16.to_le_bytes().to_vec();
+    for (bound, count) in [(10_u64, 1_u32), (0, 1), (0, 1)] {
+        dup_buckets.extend_from_slice(&bound.to_le_bytes());
+        dup_buckets.extend_from_slice(&count.to_le_bytes());
+    }
+    let Event::Metric(merged_res) = mdm::decode(
+        &mdm_with(&[], vec![tlv(8, &data), tlv(12, &dup_buckets)]),
+        true,
+    )
+    .unwrap()
+    .event
+    else {
+        panic!()
+    };
+    let Some(metric::Data::Histogram(merged_hist)) = &merged_res.scope_metrics[0].metrics[0].data
+    else {
+        panic!()
+    };
+    assert_eq!(merged_hist.data_points[0].explicit_bounds, [0.0, 10.0]);
+    assert_eq!(merged_hist.data_points[0].bucket_counts, [2, 1, 0]);
+    // MessagePack timestamp (-1) and Fluent EventTime (0) attribute extensions decode as RFC3339.
+    assert_eq!(
+        mapping::any(&Value::Ext(-1, 42_u32.to_be_bytes().to_vec())).unwrap(),
+        otlp::string("1970-01-01T00:00:42Z")
+    );
+    let mut fluent_ts = 42_u32.to_be_bytes().to_vec();
+    fluent_ts.extend_from_slice(&0_u32.to_be_bytes());
+    assert_eq!(
+        mapping::any(&Value::Ext(0, fluent_ts)).unwrap(),
+        otlp::string("1970-01-01T00:00:42Z")
+    );
+    assert!(mapping::any(&Value::Ext(99, vec![1, 2])).is_err());
     data[0] = 4;
     assert!(
         mdm::decode(

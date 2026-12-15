@@ -93,24 +93,27 @@ pub fn decode(frame: &[u8], strict: bool) -> Result<Decoded> {
         require(min <= max, "histogram min exceeds max")?;
         let mut buckets = Input(required(&fields, 12)?);
         let pair_count = buckets.u16()?;
-        let mut bounds = Vec::new();
-        let mut counts = Vec::new();
+        // Geneva MDM TLV 12 encodes sparse (u64 bound, u32 count) pairs; .NET's Geneva
+        // exporter can emit them unsorted or with duplicate truncated u64 bounds (for example
+        // sub-second float durations truncated to 0). Merge and sort them so OTLP explicit
+        // bounds are always strictly increasing without dropping the histogram.
+        let mut merged = BTreeMap::<u64, u64>::new();
         let mut total = 0_u64;
         for _ in 0..pair_count {
-            let bound = buckets.u64()? as f64;
-            require(
-                bounds.last().is_none_or(|last| bound > *last),
-                "histogram bounds must be strictly increasing",
-            )?;
+            let bound = buckets.u64()?;
             let bucket_count = u64::from(buckets.u32()?);
             total = total
                 .checked_add(bucket_count)
                 .ok_or(WireError::Invalid("histogram count overflow"))?;
-            bounds.push(bound);
-            counts.push(bucket_count);
+            let entry = merged.entry(bound).or_insert(0);
+            *entry = entry
+                .checked_add(bucket_count)
+                .ok_or(WireError::Invalid("histogram count overflow"))?;
         }
         buckets.finish()?;
         require(total == count, "histogram buckets disagree with count")?;
+        let bounds = merged.keys().map(|&bound| bound as f64).collect();
+        let mut counts: Vec<u64> = merged.values().copied().collect();
         counts.push(0);
         let mut attrs = attrs;
         attrs.push(otlp::attribute(

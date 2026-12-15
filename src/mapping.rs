@@ -70,6 +70,35 @@ pub fn any(value: &Value) -> Result<AnyValue> {
         Value::Map(_) => any_value::Value::KvlistValue(KeyValueList {
             values: attributes(map(value)?, &[])?,
         }),
+        Value::Ext(-1 | 0, _) => {
+            let nanos = timestamp(value)?;
+            let dt = time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(nanos))
+                .map_err(|_| WireError::Invalid("timestamp outside RFC3339 range"))?;
+            let formatted = if dt.nanosecond() == 0 {
+                format!(
+                    "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+                    dt.year(),
+                    dt.month() as u8,
+                    dt.day(),
+                    dt.hour(),
+                    dt.minute(),
+                    dt.second(),
+                )
+            } else {
+                let frac = format!("{:09}", dt.nanosecond());
+                let frac = frac.trim_end_matches('0');
+                format!(
+                    "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{frac}Z",
+                    dt.year(),
+                    dt.month() as u8,
+                    dt.day(),
+                    dt.hour(),
+                    dt.minute(),
+                    dt.second(),
+                )
+            };
+            any_value::Value::StringValue(formatted)
+        }
         Value::Ext(_, _) => return Err(WireError::Invalid("unsupported attribute extension")),
     };
     Ok(AnyValue { value: Some(value) })

@@ -3,7 +3,8 @@
 User-facing highlights and upgrade notes for Montblanc.
 Releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-[Unreleased]: https://github.com/monk-eee/montblanc/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/monk-eee/montblanc/compare/v0.1.2...HEAD
+[v0.1.2]: https://github.com/monk-eee/montblanc/releases/tag/v0.1.2
 [v0.1.1]: https://github.com/monk-eee/montblanc/releases/tag/v0.1.1
 [v0.1.0]: https://github.com/monk-eee/montblanc/releases/tag/v0.1.0
 
@@ -11,6 +12,19 @@ Releases use [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 <!-- Before tagging, create ## [vX.Y.Z] with 3-5 plain-language lines covering
 what's new, what's fixed, and upgrade notes. Keep this Unreleased template. -->
+
+## [v0.1.2]
+
+What's fixed: Geneva MDM histograms with unsorted or duplicate truncated `u64` bucket bounds (for example ASP.NET Core sub-second `http.server.request.duration` buckets from `.NET` `OpenTelemetry.Exporter.Geneva`) are now merged and sorted into strictly increasing OTLP explicit bounds instead of dropping the histogram every flush cycle.
+Attribute fidelity: MessagePack timestamp (`Ext(-1)`) and Fluent EventTime (`Ext(0)`) record attributes on Geneva logs and spans now decode to RFC3339 strings instead of failing with `unsupported attribute extension`.
+FSTOP pack: Declared `imageHealthcheck: true` on `fstop/components/geneva-bridge.yaml` so FSTOP uses Montblanc's embedded distroless `/montblanc healthcheck` probe.
+Upgrade notes: Drop-in upgrade from `v0.1.1`; no environment variable or wire protocol changes.
+
+### Details
+
+- Merged and sorted sparse MDM TLV 12 `(u64, u32)` bucket pairs in `src/mdm.rs` via `BTreeMap<u64, u64>` while preserving strict total-count validation and overflow checks.
+- Decoded `Value::Ext(-1 | 0, _)` timestamps in `src/mapping.rs` into RFC3339 strings while continuing to reject unknown extension types.
+- Added unit tests in `tests/protocol.rs` covering unsorted/duplicate histogram bounds and MessagePack/Fluent timestamp extension attributes, and enabled `imageHealthcheck: true` in `fstop/components/geneva-bridge.yaml`.
 
 ## [v0.1.1]
 
